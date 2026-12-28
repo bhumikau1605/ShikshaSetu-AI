@@ -20,6 +20,8 @@ export default function App() {
     activePace,
     memoryMode,
     setMemoryMode,
+    modelTier,
+    setModelTier,
     loadingSessions,
     loadingMessages,
     sending,
@@ -93,6 +95,8 @@ export default function App() {
             activePace={activePace}
             memoryMode={memoryMode}
             onToggleMemoryMode={() => setMemoryMode((m) => (m === 'memory' ? 'stateless' : 'memory'))}
+            modelTier={modelTier}
+            onChangeModelTier={setModelTier}
             loadingMessages={loadingMessages}
             sending={sending}
             error={error}

@@ -15,6 +15,7 @@ class Settings:
     GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY", "").strip()
     GEMINI_TUTOR_MODEL: str = os.getenv("GEMINI_TUTOR_MODEL", "gemini-3.5-flash-lite").strip()
     GEMINI_HELPER_MODEL: str = os.getenv("GEMINI_HELPER_MODEL", "gemini-3.5-flash-lite").strip()
+    GEMINI_SMART_MODEL: str = os.getenv("GEMINI_SMART_MODEL", "gemini-3.5-flash").strip()
     GEMINI_FALLBACK_MODEL: str = os.getenv("GEMINI_FALLBACK_MODEL", "gemini-3.1-flash-lite").strip()
     GEMINI_EMBED_MODEL: str = os.getenv("GEMINI_EMBED_MODEL", "gemini-embedding-001").strip()
 

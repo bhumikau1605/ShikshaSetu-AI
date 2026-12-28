@@ -49,9 +49,9 @@ export const chatApi = {
       method: 'DELETE',
     }),
 
-  sendMessage: (sessionId, content, mode = 'memory') =>
+  sendMessage: (sessionId, content, mode = 'memory', modelTier = 'fast') =>
     request(`/api/sessions/${encodeURIComponent(sessionId)}/messages`, {
       method: 'POST',
-      body: JSON.stringify({ content, mode }),
+      body: JSON.stringify({ content, mode, model_tier: modelTier }),
     }),
 };

@@ -14,7 +14,9 @@ from app.services.memory_service import (
     parse_summary,
 )
 from app.services.pace_service import (
+    build_diagram_instruction,
     build_pace_instruction,
+    diagram_mode,
     get_latest_session_pace,
     should_allow_question,
 )
@@ -181,7 +183,13 @@ def delete_session(session_id: str) -> bool:
         return cur.rowcount > 0
 
 
-def send_message(session_id: str, content: str, *, mode: str = "memory") -> dict[str, Any] | None:
+def send_message(
+    session_id: str,
+    content: str,
+    *,
+    mode: str = "memory",
+    model_tier: str = "fast",
+) -> dict[str, Any] | None:
     """Save user message, call Gemini (stateless or isolated session memory), and save reply."""
     clean_content = content.strip()
     if not clean_content:
@@ -203,9 +211,12 @@ def send_message(session_id: str, content: str, *, mode: str = "memory") -> dict
     learner_id = session_row["learner_id"]
     pdf_id = session_row["pdf_id"]
     memory = load_session_memory(session_id) if mode == "memory" else None
+    recent_msgs = (memory or {}).get("recent_messages") or []
     pace_info = get_latest_session_pace(learner_id, session_id) if mode == "memory" else None
-    allow_q = should_allow_question(clean_content, (memory or {}).get("recent_messages") or []) if mode == "memory" else False
+    allow_q = should_allow_question(clean_content, recent_msgs) if mode == "memory" else False
+    d_mode = diagram_mode(clean_content, pace_info, recent_msgs)
     pace_block = build_pace_instruction(pace_info, allow_question=allow_q) if mode == "memory" else ""
+    diagram_block = build_diagram_instruction(d_mode, user_message=clean_content)
 
     citations: list[dict[str, Any]] = []
     rag_context_block = ""
@@ -233,22 +244,25 @@ def send_message(session_id: str, content: str, *, mode: str = "memory") -> dict
             "Cite page numbers inline like [p.1] or [p.4]. "
             "If the answer is not in COURSE_CONTEXT, clearly say that it is not covered in this PDF and do NOT guess. "
             "Match the student's language (English, Hindi, or Hinglish) and keep explanations simple and clear. "
-            f"{pace_block}"
+            f"{pace_block} {diagram_block}"
         ).strip()
     elif mode == "memory":
         system_instruction = (
             "You are ShikshaSetu AI, a helpful and concise study tutor. "
             "Use SESSION_SUMMARY and RECENT_TURNS to maintain continuity within this session. "
             "Never invent details that were not shared in this session. "
-            f"{pace_block}"
+            f"{pace_block} {diagram_block}"
         ).strip()
     else:
-        system_instruction = "You are ShikshaSetu AI, a helpful and concise study assistant."
+        system_instruction = f"You are ShikshaSetu AI, a helpful and concise study assistant. {diagram_block}".strip()
+
+    effective_tier = "smart" if d_mode == "required" else (model_tier if model_tier in ("fast", "smart") else "fast")
 
     reply_text = generate_text(
         prompt,
         system_instruction=system_instruction,
         use_helper=False,
+        model_tier=effective_tier,
         temperature=0.25 if pdf_id else 0.35,
     )
 
@@ -293,5 +307,6 @@ def send_message(session_id: str, content: str, *, mode: str = "memory") -> dict
         "citations": citations,
         "pace": pace_info,
         "mode": mode,
+        "model_tier_used": effective_tier,
         "_meta": {"learner_id": learner_id, "pdf_id": pdf_id},
     }

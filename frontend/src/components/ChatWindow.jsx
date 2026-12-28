@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Bot, Brain, Menu, Sparkles, X } from 'lucide-react';
+import { Bot, Brain, Menu, Sparkles, X, Zap } from 'lucide-react';
 import { MessageBubble } from './MessageBubble';
 import { MessageInput } from './MessageInput';
 import { PaceBadge } from './PaceBadge';
@@ -11,6 +11,8 @@ export function ChatWindow({
   activePace,
   memoryMode,
   onToggleMemoryMode,
+  modelTier = 'fast',
+  onChangeModelTier,
   loadingMessages,
   sending,
   error,
@@ -60,6 +62,37 @@ export function ChatWindow({
               {showSummary ? 'Hide Summary' : 'View Summary'}
             </button>
           )}
+          <div
+            className="flex items-center rounded-full border border-slate-700/80 bg-slate-900 p-0.5 text-[11px] font-medium"
+            title="Choose Gemini model for normal chat (diagrams always auto-use Smart)"
+          >
+            <button
+              type="button"
+              onClick={() => onChangeModelTier?.('fast')}
+              title="Fast: gemini-3.5-flash-lite (~1s replies)"
+              className={`flex items-center gap-1 rounded-full px-2 py-0.5 transition ${
+                modelTier === 'fast'
+                  ? 'bg-sky-500/20 text-sky-300'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <Zap className="h-3 w-3" />
+              Fast
+            </button>
+            <button
+              type="button"
+              onClick={() => onChangeModelTier?.('smart')}
+              title="Smart: gemini-3.5-flash (deeper reasoning & cleaner diagrams)"
+              className={`flex items-center gap-1 rounded-full px-2 py-0.5 transition ${
+                modelTier === 'smart'
+                  ? 'bg-indigo-500/25 text-indigo-200'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <Sparkles className="h-3 w-3" />
+              Smart
+            </button>
+          </div>
           <button
             type="button"
             onClick={onToggleMemoryMode}

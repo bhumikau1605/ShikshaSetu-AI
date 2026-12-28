@@ -81,7 +81,12 @@ def api_send_message(
     background_tasks: BackgroundTasks,
 ) -> dict:
     try:
-        result = send_message(session_id, payload.content, mode=payload.mode)
+        result = send_message(
+            session_id,
+            payload.content,
+            mode=payload.mode,
+            model_tier=payload.model_tier,
+        )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except LLMNotConfiguredError as exc:

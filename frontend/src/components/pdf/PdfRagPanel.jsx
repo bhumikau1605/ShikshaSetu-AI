@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Bot, Loader2, Send, Sparkles } from 'lucide-react';
 import { chatApi } from '../../services/api';
+import { MessageContent } from '../MessageContent';
 import { PaceBadge } from '../PaceBadge';
 
 const QUICK_PROMPTS = [
@@ -192,13 +193,13 @@ export function PdfRagPanel({ pdf, onJumpToPage, explainRequest, onClearExplain 
             return (
               <div key={msg.id} className={`flex flex-col ${isUser ? 'items-end' : 'items-start'}`}>
                 <div
-                  className={`max-w-[92%] whitespace-pre-wrap rounded-xl px-3 py-2 text-xs leading-relaxed ${
+                  className={`max-w-[95%] rounded-xl px-3 py-2 text-xs leading-relaxed ${
                     isUser
-                      ? 'bg-indigo-600 text-white'
+                      ? 'whitespace-pre-wrap bg-indigo-600 text-white'
                       : 'border border-slate-800 bg-slate-900 text-slate-200'
                   }`}
                 >
-                  {msg.content}
+                  {isUser ? msg.content : <MessageContent content={msg.content} compact />}
                 </div>
                 {!isUser && msg.citations?.length > 0 && (
                   <div className="mt-1 flex flex-wrap gap-1">

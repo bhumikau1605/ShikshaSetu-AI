@@ -20,6 +20,7 @@ class SessionUpdate(BaseModel):
 class MessageCreate(BaseModel):
     content: str = Field(..., min_length=1, max_length=4000)
     mode: Literal["memory", "stateless"] = "memory"
+    model_tier: Literal["fast", "smart"] = "fast"
 
 
 class CitationOut(BaseModel):
@@ -68,3 +69,4 @@ class SendMessageResponse(BaseModel):
     citations: list[CitationOut] = Field(default_factory=list)
     pace: PaceOut | None = None
     mode: Literal["memory", "stateless"] = "memory"
+    model_tier_used: Literal["fast", "smart"] = "fast"

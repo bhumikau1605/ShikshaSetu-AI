@@ -8,6 +8,23 @@ export function useChatSessions() {
   const [sessionSummary, setSessionSummary] = useState({});
   const [activePace, setActivePace] = useState(null);
   const [memoryMode, setMemoryMode] = useState('memory');
+  const [modelTier, setModelTierState] = useState(() => {
+    try {
+      const saved = localStorage.getItem('shikshasetu_model_tier');
+      return saved === 'smart' ? 'smart' : 'fast';
+    } catch {
+      return 'fast';
+    }
+  });
+  const setModelTier = useCallback((tier) => {
+    const next = tier === 'smart' ? 'smart' : 'fast';
+    setModelTierState(next);
+    try {
+      localStorage.setItem('shikshasetu_model_tier', next);
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
   const [loadingSessions, setLoadingSessions] = useState(true);
   const [loadingMessages, setLoadingMessages] = useState(false);
   const [sending, setSending] = useState(false);
@@ -134,7 +151,7 @@ export function useChatSessions() {
       setSending(true);
 
       try {
-        const res = await chatApi.sendMessage(targetId, text, memoryMode);
+        const res = await chatApi.sendMessage(targetId, text, memoryMode, modelTier);
         setMessages((prev) => [
           ...prev.filter((m) => m.id !== tempId),
           res.user_message,
@@ -176,7 +193,7 @@ export function useChatSessions() {
         setSending(false);
       }
     },
-    [activeSessionId, createNewSession, memoryMode, sending]
+    [activeSessionId, createNewSession, memoryMode, modelTier, sending]
   );
 
   const activeSession = sessions.find((s) => s.id === activeSessionId) || null;
@@ -190,6 +207,8 @@ export function useChatSessions() {
     activePace,
     memoryMode,
     setMemoryMode,
+    modelTier,
+    setModelTier,
     loadingSessions,
     loadingMessages,
     sending,

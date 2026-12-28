@@ -22,6 +22,8 @@ pdfjs.GlobalWorkerOptions.workerSrc = new URL(
   import.meta.url
 ).toString();
 
+const RENDER_WINDOW = 2; // Render active page +/- 2 pages to avoid GPU canvas exhaustion.
+
 export function PdfViewer({
   pdf,
   targetPage,
@@ -40,6 +42,7 @@ export function PdfViewer({
   const [numPages, setNumPages] = useState(null);
   const [pageNumber, setPageNumber] = useState(1);
   const [scale, setScale] = useState(1.1);
+  const [pageSize, setPageSize] = useState({ width: 720, height: 540 });
   const [selectionPopup, setSelectionPopup] = useState(null);
 
   const fileUrl = pdf ? pdfApi.getPdfFileUrl(pdf.id) : null;
@@ -53,13 +56,18 @@ export function PdfViewer({
     }
   };
 
+  // Clean reset when switching PDFs.
   useEffect(() => {
     setPageNumber(1);
     setNumPages(null);
     setSelectionPopup(null);
     pageRefs.current = {};
+    if (containerRef.current) {
+      containerRef.current.scrollTop = 0;
+    }
   }, [pdf?.id]);
 
+  // Smoothly scroll to a citation target page when clicked in the AI bar.
   useEffect(() => {
     if (targetPage && targetPage >= 1 && (!numPages || targetPage <= numPages)) {
       scrollToPage(targetPage);
@@ -67,6 +75,7 @@ export function PdfViewer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [targetPage, numPages]);
 
+  // Track which page is currently visible as the user scrolls vertically.
   useEffect(() => {
     const root = containerRef.current;
     if (!root || !numPages) return undefined;
@@ -80,13 +89,13 @@ export function PdfViewer({
           if (num) setPageNumber(num);
         }
       },
-      { root, threshold: [0.25, 0.5, 0.75] }
+      { root, threshold: [0.15, 0.4, 0.7] }
     );
     Object.values(pageRefs.current).forEach((el) => {
       if (el) observer.observe(el);
     });
     return () => observer.disconnect();
-  }, [numPages, scale]);
+  }, [pdf?.id, numPages, scale]);
 
   const handleDrop = async (e) => {
     e.preventDefault();
@@ -131,6 +140,9 @@ export function PdfViewer({
     setSelectionPopup(null);
     window.getSelection()?.removeAllRanges();
   };
+
+  const estWidth = Math.round(pageSize.width * scale);
+  const estHeight = Math.round(pageSize.height * scale);
 
   return (
     <main className="flex min-w-0 flex-1 flex-col bg-slate-950">
@@ -260,10 +272,17 @@ export function PdfViewer({
             </button>
           )}
 
-          <div className="mx-auto flex w-fit flex-col items-center gap-5">
+          <div className="mx-auto flex w-fit flex-col items-center">
             <Document
+              key={pdf.id}
               file={fileUrl}
-              onLoadSuccess={({ numPages: total }) => setNumPages(total)}
+              onLoadSuccess={(doc) => {
+                setNumPages(doc.numPages);
+                doc.getPage(1).then((p) => {
+                  const vp = p.getViewport({ scale: 1 });
+                  setPageSize({ width: vp.width, height: vp.height });
+                }).catch(() => {});
+              }}
               loading={
                 <div className="flex items-center gap-2 rounded-lg bg-slate-900 px-8 py-16 text-sm text-slate-300">
                   <Loader2 className="h-4 w-4 animate-spin text-indigo-400" />
@@ -278,21 +297,27 @@ export function PdfViewer({
             >
               {Array.from({ length: numPages || 0 }, (_, idx) => {
                 const pNum = idx + 1;
+                const shouldRender = Math.abs(pNum - pageNumber) <= RENDER_WINDOW;
                 return (
                   <div
-                    key={pNum}
+                    key={`${pdf.id}-${pNum}`}
                     data-page-number={pNum}
                     ref={(el) => {
                       if (el) pageRefs.current[pNum] = el;
                     }}
-                    className="mb-5 overflow-hidden rounded-lg bg-white shadow-2xl last:mb-0"
+                    style={shouldRender ? undefined : { width: estWidth, height: estHeight }}
+                    className="mb-5 flex items-center justify-center overflow-hidden rounded-lg bg-white shadow-2xl last:mb-0"
                   >
-                    <Page
-                      pageNumber={pNum}
-                      scale={scale}
-                      renderTextLayer={true}
-                      renderAnnotationLayer={true}
-                    />
+                    {shouldRender ? (
+                      <Page
+                        pageNumber={pNum}
+                        scale={scale}
+                        renderTextLayer={true}
+                        renderAnnotationLayer={true}
+                      />
+                    ) : (
+                      <span className="text-xs font-medium text-slate-400">Page {pNum}</span>
+                    )}
                   </div>
                 );
               })}

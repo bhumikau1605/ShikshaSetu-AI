@@ -32,12 +32,18 @@ def _get_client() -> genai.Client:
     return _client
 
 
-def _model_candidates(*, use_helper: bool) -> list[str]:
-    primary = settings.GEMINI_HELPER_MODEL if use_helper else settings.GEMINI_TUTOR_MODEL
-    candidates = [primary]
-    fallback = settings.GEMINI_FALLBACK_MODEL
-    if fallback and fallback not in candidates:
-        candidates.append(fallback)
+def _model_candidates(*, use_helper: bool, model_tier: str = "fast") -> list[str]:
+    if model_tier == "smart":
+        ordered = [settings.GEMINI_SMART_MODEL, settings.GEMINI_TUTOR_MODEL, settings.GEMINI_FALLBACK_MODEL]
+    elif use_helper:
+        ordered = [settings.GEMINI_HELPER_MODEL, settings.GEMINI_FALLBACK_MODEL]
+    else:
+        ordered = [settings.GEMINI_TUTOR_MODEL, settings.GEMINI_FALLBACK_MODEL]
+
+    candidates: list[str] = []
+    for m in ordered:
+        if m and m not in candidates:
+            candidates.append(m)
     return candidates
 
 
@@ -52,6 +58,7 @@ def generate_text(
     *,
     system_instruction: str | None = None,
     use_helper: bool = False,
+    model_tier: str = "fast",
     temperature: float = 0.3,
 ) -> str:
     client = _get_client()
@@ -60,7 +67,7 @@ def generate_text(
         temperature=temperature,
     )
     last_exc: Exception | None = None
-    for model in _model_candidates(use_helper=use_helper):
+    for model in _model_candidates(use_helper=use_helper, model_tier=model_tier):
         try:
             response = client.models.generate_content(
                 model=model,
@@ -81,6 +88,7 @@ def generate_json(
     *,
     system_instruction: str | None = None,
     use_helper: bool = False,
+    model_tier: str = "fast",
     temperature: float = 0.2,
 ) -> T:
     client = _get_client()
@@ -91,7 +99,7 @@ def generate_json(
         response_schema=schema,
     )
     last_exc: Exception | None = None
-    for model in _model_candidates(use_helper=use_helper):
+    for model in _model_candidates(use_helper=use_helper, model_tier=model_tier):
         try:
             response = client.models.generate_content(
                 model=model,
@@ -112,10 +120,11 @@ def stream_text(
     *,
     system_instruction: str | None = None,
     use_helper: bool = False,
+    model_tier: str = "fast",
     temperature: float = 0.3,
 ) -> Iterator[str]:
     client = _get_client()
-    model = _model_candidates(use_helper=use_helper)[0]
+    model = _model_candidates(use_helper=use_helper, model_tier=model_tier)[0]
     config = types.GenerateContentConfig(
         system_instruction=system_instruction,
         temperature=temperature,
