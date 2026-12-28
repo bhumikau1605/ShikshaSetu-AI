@@ -1,9 +1,24 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { chatApi } from '../services/api';
 
 export function useChatSessions() {
   const [sessions, setSessions] = useState([]);
   const [activeSessionId, setActiveSessionId] = useState(null);
+  const activeSessionIdRef = useRef(null);
+  const refreshTimerRef = useRef(null);
+
+  const clearPendingRefresh = useCallback(() => {
+    if (refreshTimerRef.current) {
+      clearTimeout(refreshTimerRef.current);
+      refreshTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    activeSessionIdRef.current = activeSessionId;
+  }, [activeSessionId]);
+
+  useEffect(() => clearPendingRefresh, [clearPendingRefresh]);
   const [messages, setMessages] = useState([]);
   const [sessionSummary, setSessionSummary] = useState({});
   const [activePace, setActivePace] = useState(null);
@@ -46,6 +61,8 @@ export function useChatSessions() {
   }, []);
 
   const selectSession = useCallback(async (sessionId) => {
+    clearPendingRefresh();
+    activeSessionIdRef.current = sessionId;
     setActiveSessionId(sessionId);
     setError(null);
     if (!sessionId) {
@@ -57,18 +74,22 @@ export function useChatSessions() {
     setLoadingMessages(true);
     try {
       const detail = await chatApi.getSession(sessionId);
+      if (activeSessionIdRef.current !== sessionId) return;
       setMessages(detail.messages || []);
       setSessionSummary(detail.summary_json || {});
       setActivePace(detail.pace || null);
     } catch (err) {
+      if (activeSessionIdRef.current !== sessionId) return;
       setError(err.message);
       setMessages([]);
       setSessionSummary({});
       setActivePace(null);
     } finally {
-      setLoadingMessages(false);
+      if (activeSessionIdRef.current === sessionId) {
+        setLoadingMessages(false);
+      }
     }
-  }, []);
+  }, [clearPendingRefresh]);
 
   useEffect(() => {
     let mounted = true;
@@ -158,12 +179,16 @@ export function useChatSessions() {
           res.assistant_message,
         ]);
         if (res.pace) setActivePace(res.pace);
-        // Refresh pace softly after background BKT update finishes.
+        // Refresh pace softly after background BKT update finishes (cancelled on switch/unmount).
         if (memoryMode === 'memory') {
-          setTimeout(() => {
+          clearPendingRefresh();
+          refreshTimerRef.current = setTimeout(() => {
+            refreshTimerRef.current = null;
+            if (activeSessionIdRef.current !== targetId) return;
             chatApi
               .getSession(targetId)
               .then((detail) => {
+                if (activeSessionIdRef.current !== targetId) return;
                 if (detail?.pace) setActivePace(detail.pace);
                 if (detail?.summary_json) setSessionSummary(detail.summary_json);
               })
@@ -193,7 +218,7 @@ export function useChatSessions() {
         setSending(false);
       }
     },
-    [activeSessionId, createNewSession, memoryMode, modelTier, sending]
+    [activeSessionId, clearPendingRefresh, createNewSession, memoryMode, modelTier, sending]
   );
 
   const activeSession = sessions.find((s) => s.id === activeSessionId) || null;

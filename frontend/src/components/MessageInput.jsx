@@ -32,7 +32,7 @@ export function MessageInput({ disabled, onSend }) {
               handleSubmit();
             }
           }}
-          placeholder="Ask anything to test stateless AI replies..."
+          placeholder="Ask anything, request a diagram, or practice a topic..."
           className="max-h-36 flex-1 resize-none bg-transparent px-2 py-1.5 text-sm text-slate-100 placeholder-slate-500 outline-none disabled:opacity-50"
         />
         <button

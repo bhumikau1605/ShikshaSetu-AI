@@ -74,6 +74,10 @@ def generate_text(
                 contents=prompt,
                 config=config,
             )
+            if model != _model_candidates(use_helper=use_helper, model_tier=model_tier)[0]:
+                logger.info("Gemini fallback succeeded with model=%s (tier=%s)", model, model_tier)
+            else:
+                logger.info("Gemini responded with model=%s (tier=%s)", model, model_tier)
             return (response.text or "").strip()
         except Exception as exc:
             last_exc = exc
@@ -106,6 +110,7 @@ def generate_json(
                 contents=prompt,
                 config=config,
             )
+            logger.info("Gemini JSON responded with model=%s (tier=%s)", model, model_tier)
             raw = _strip_code_fences(response.text or "{}")
             return schema.model_validate(json.loads(raw))
         except Exception as exc:

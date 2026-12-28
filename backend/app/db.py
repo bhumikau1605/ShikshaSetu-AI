@@ -174,6 +174,7 @@ CREATE TABLE IF NOT EXISTS cards (
 );
 
 CREATE INDEX IF NOT EXISTS idx_cards_due ON cards(learner_id, due_at);
+CREATE INDEX IF NOT EXISTS idx_events_learner_session ON events(learner_id, session_id, id);
 """
 
 
@@ -183,10 +184,11 @@ def _ensure_dirs() -> None:
 
 
 def get_connection() -> sqlite3.Connection:
-    conn = sqlite3.connect(str(settings.DATABASE_PATH), check_same_thread=False)
+    conn = sqlite3.connect(str(settings.DATABASE_PATH), timeout=15.0, check_same_thread=False)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON;")
     conn.execute("PRAGMA journal_mode = WAL;")
+    conn.execute("PRAGMA busy_timeout = 15000;")
     return conn
 
 

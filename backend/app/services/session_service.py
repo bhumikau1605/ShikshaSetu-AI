@@ -13,10 +13,9 @@ from app.services.memory_service import (
     load_session_memory,
     parse_summary,
 )
+from app.services.diagram_service import build_diagram_instruction, diagram_mode
 from app.services.pace_service import (
-    build_diagram_instruction,
     build_pace_instruction,
-    diagram_mode,
     get_latest_session_pace,
     should_allow_question,
 )

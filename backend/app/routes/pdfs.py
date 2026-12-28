@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import re
+
 from fastapi import APIRouter, BackgroundTasks, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import Response
-from pydantic import BaseModel, Field
 
+from app.schemas.pdf import ExplainRequest
 from app.services.llm import LLMNotConfiguredError
 from app.services.pdf_service import (
     delete_pdf,
@@ -19,12 +21,30 @@ from app.services.pdf_service import (
 from app.services.rag_service import index_pdf_embeddings
 from app.services.study_service import explain_selection
 
+MAX_UPLOAD_BYTES = 20 * 1024 * 1024
+_UPLOAD_CHUNK_BYTES = 1024 * 1024
+_SAFE_FILENAME_RE = re.compile(r'[^A-Za-z0-9._-]+')
 
-class ExplainRequest(BaseModel):
-    selected_text: str = Field(..., min_length=1, max_length=1000)
-    page_num: int | None = Field(default=None, ge=1)
-    lang: str = Field(default="hinglish", min_length=2, max_length=32)
-    reading_level: str = Field(default="simple", min_length=2, max_length=32)
+
+def _safe_header_filename(raw_name: str) -> str:
+    cleaned = _SAFE_FILENAME_RE.sub("_", (raw_name or "document.pdf").replace("\r", "").replace("\n", "")).strip("._")
+    return cleaned[:120] if cleaned else "document.pdf"
+
+
+async def _read_upload_capped(file: UploadFile, max_bytes: int = MAX_UPLOAD_BYTES) -> bytes:
+    buf = bytearray()
+    while True:
+        chunk = await file.read(_UPLOAD_CHUNK_BYTES)
+        if not chunk:
+            break
+        buf.extend(chunk)
+        if len(buf) > max_bytes:
+            raise HTTPException(
+                status_code=413,
+                detail=f"PDF exceeds the {max_bytes // (1024 * 1024)} MB upload limit.",
+            )
+    return bytes(buf)
+
 
 router = APIRouter(prefix="/api/pdfs", tags=["pdfs"])
 
@@ -40,7 +60,7 @@ async def upload_pdf(
     filename = file.filename or "document.pdf"
     if not filename.lower().endswith(".pdf") and file.content_type != "application/pdf":
         raise HTTPException(status_code=400, detail="Only PDF files are supported.")
-    content = await file.read()
+    content = await _read_upload_capped(file)
     try:
         pdf = ingest_pdf(
             filename=filename,
@@ -75,10 +95,11 @@ def download_pdf_file(pdf_id: str) -> Response:
     if not found:
         raise HTTPException(status_code=404, detail="PDF file not found.")
     data, filename = found
+    safe_name = _safe_header_filename(filename)
     return Response(
         content=data,
         media_type="application/pdf",
-        headers={"Content-Disposition": f'inline; filename="{filename}"'},
+        headers={"Content-Disposition": f'inline; filename="{safe_name}"'},
     )
 
 

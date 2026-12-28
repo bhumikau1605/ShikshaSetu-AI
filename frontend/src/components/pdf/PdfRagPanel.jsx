@@ -19,6 +19,22 @@ export function PdfRagPanel({ pdf, onJumpToPage, explainRequest, onClearExplain 
   const [error, setError] = useState(null);
   const bottomRef = useRef(null);
   const lastExplainTsRef = useRef(null);
+  const activePdfIdRef = useRef(pdf?.id || null);
+  const refreshTimerRef = useRef(null);
+
+  const clearPendingRefresh = useCallback(() => {
+    if (refreshTimerRef.current) {
+      clearTimeout(refreshTimerRef.current);
+      refreshTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    activePdfIdRef.current = pdf?.id || null;
+    clearPendingRefresh();
+  }, [pdf?.id, clearPendingRefresh]);
+
+  useEffect(() => clearPendingRefresh, [clearPendingRefresh]);
 
   useEffect(() => {
     if (!pdf?.id) {
@@ -99,10 +115,15 @@ export function PdfRagPanel({ pdf, onJumpToPage, explainRequest, onClearExplain 
           res.assistant_message,
         ]);
         if (res.pace) setPace(res.pace);
-        setTimeout(() => {
+        const targetPdfId = pdf.id;
+        clearPendingRefresh();
+        refreshTimerRef.current = setTimeout(() => {
+          refreshTimerRef.current = null;
+          if (activePdfIdRef.current !== targetPdfId) return;
           chatApi
             .getSession(targetSessionId)
             .then((detail) => {
+              if (activePdfIdRef.current !== targetPdfId) return;
               if (detail?.pace) setPace(detail.pace);
             })
             .catch(() => {});
@@ -115,7 +136,7 @@ export function PdfRagPanel({ pdf, onJumpToPage, explainRequest, onClearExplain 
         setSending(false);
       }
     },
-    [pdf?.id, pdf?.title, sending, sessionId]
+    [clearPendingRefresh, pdf?.id, pdf?.title, sending, sessionId]
   );
 
   // Send selected PDF text directly into the SAME chat thread for natural, pace-aware explanation & follow-ups.
