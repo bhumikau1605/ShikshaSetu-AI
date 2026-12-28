@@ -17,6 +17,7 @@ export default function App() {
     activeSessionId,
     messages,
     sessionSummary,
+    activePace,
     memoryMode,
     setMemoryMode,
     loadingSessions,
@@ -89,6 +90,7 @@ export default function App() {
             session={activeSession}
             messages={messages}
             sessionSummary={sessionSummary}
+            activePace={activePace}
             memoryMode={memoryMode}
             onToggleMemoryMode={() => setMemoryMode((m) => (m === 'memory' ? 'stateless' : 'memory'))}
             loadingMessages={loadingMessages}

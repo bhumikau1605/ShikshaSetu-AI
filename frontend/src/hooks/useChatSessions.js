@@ -6,6 +6,7 @@ export function useChatSessions() {
   const [activeSessionId, setActiveSessionId] = useState(null);
   const [messages, setMessages] = useState([]);
   const [sessionSummary, setSessionSummary] = useState({});
+  const [activePace, setActivePace] = useState(null);
   const [memoryMode, setMemoryMode] = useState('memory');
   const [loadingSessions, setLoadingSessions] = useState(true);
   const [loadingMessages, setLoadingMessages] = useState(false);
@@ -33,6 +34,7 @@ export function useChatSessions() {
     if (!sessionId) {
       setMessages([]);
       setSessionSummary({});
+      setActivePace(null);
       return;
     }
     setLoadingMessages(true);
@@ -40,10 +42,12 @@ export function useChatSessions() {
       const detail = await chatApi.getSession(sessionId);
       setMessages(detail.messages || []);
       setSessionSummary(detail.summary_json || {});
+      setActivePace(detail.pace || null);
     } catch (err) {
       setError(err.message);
       setMessages([]);
       setSessionSummary({});
+      setActivePace(null);
     } finally {
       setLoadingMessages(false);
     }
@@ -136,6 +140,19 @@ export function useChatSessions() {
           res.user_message,
           res.assistant_message,
         ]);
+        if (res.pace) setActivePace(res.pace);
+        // Refresh pace softly after background BKT update finishes.
+        if (memoryMode === 'memory') {
+          setTimeout(() => {
+            chatApi
+              .getSession(targetId)
+              .then((detail) => {
+                if (detail?.pace) setActivePace(detail.pace);
+                if (detail?.summary_json) setSessionSummary(detail.summary_json);
+              })
+              .catch(() => {});
+          }, 2500);
+        }
         setSessions((prev) => {
           const others = prev.filter((s) => s.id !== targetId);
           const current = prev.find((s) => s.id === targetId);
@@ -170,6 +187,7 @@ export function useChatSessions() {
     activeSessionId,
     messages,
     sessionSummary,
+    activePace,
     memoryMode,
     setMemoryMode,
     loadingSessions,

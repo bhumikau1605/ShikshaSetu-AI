@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from fastapi import APIRouter, BackgroundTasks, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import Response
+from pydantic import BaseModel, Field
 
+from app.services.llm import LLMNotConfiguredError
 from app.services.pdf_service import (
     delete_pdf,
     get_pdf_detail,
@@ -15,6 +17,14 @@ from app.services.pdf_service import (
     search_pdf_chunks,
 )
 from app.services.rag_service import index_pdf_embeddings
+from app.services.study_service import explain_selection
+
+
+class ExplainRequest(BaseModel):
+    selected_text: str = Field(..., min_length=1, max_length=1000)
+    page_num: int | None = Field(default=None, ge=1)
+    lang: str = Field(default="hinglish", min_length=2, max_length=32)
+    reading_level: str = Field(default="simple", min_length=2, max_length=32)
 
 router = APIRouter(prefix="/api/pdfs", tags=["pdfs"])
 
@@ -92,6 +102,28 @@ def search_in_pdf(
         raise HTTPException(status_code=404, detail="PDF not found.")
     results = search_pdf_chunks(pdf_id, q, limit=limit)
     return {"pdf_id": pdf_id, "query": q, "results": results}
+
+
+@router.post("/{pdf_id}/explain")
+def explain_pdf_text(pdf_id: str, payload: ExplainRequest) -> dict:
+    try:
+        result = explain_selection(
+            pdf_id=pdf_id,
+            selected_text=payload.selected_text,
+            page_num=payload.page_num,
+            lang=payload.lang,
+            reading_level=payload.reading_level,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except LLMNotConfiguredError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"AI service error: {type(exc).__name__}") from exc
+
+    if result is None:
+        raise HTTPException(status_code=404, detail="PDF not found.")
+    return result
 
 
 @router.delete("/{pdf_id}")

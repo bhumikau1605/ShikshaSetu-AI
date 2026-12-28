@@ -27,6 +27,14 @@ class CitationOut(BaseModel):
     section: str = ""
 
 
+class PaceOut(BaseModel):
+    topic_id: str
+    score: float
+    pace: Literal["slow", "medium", "fast"]
+    attempts: int = 0
+    misconceptions: list[dict[str, Any]] = Field(default_factory=list)
+
+
 class MessageOut(BaseModel):
     id: int
     session_id: str
@@ -48,6 +56,7 @@ class SessionOut(BaseModel):
 
 class SessionDetailOut(SessionOut):
     summary_json: dict[str, Any] = Field(default_factory=dict)
+    pace: PaceOut | None = None
     messages: list[MessageOut] = []
 
 
@@ -57,4 +66,5 @@ class SendMessageResponse(BaseModel):
     user_message: MessageOut
     assistant_message: MessageOut
     citations: list[CitationOut] = Field(default_factory=list)
+    pace: PaceOut | None = None
     mode: Literal["memory", "stateless"] = "memory"

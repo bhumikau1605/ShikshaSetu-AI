@@ -8,6 +8,7 @@ export function PdfReaderPage() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [pendingDelete, setPendingDelete] = useState(null);
   const [targetPage, setTargetPage] = useState(null);
+  const [explainRequest, setExplainRequest] = useState(null);
 
   const {
     pdfs,
@@ -42,9 +43,12 @@ export function PdfReaderPage() {
         onSelectPdf={(id) => {
           setActivePdfId(id);
           setTargetPage(null);
+          setExplainRequest(null);
         }}
         onRequestDelete={setPendingDelete}
         onJumpToPage={(page) => setTargetPage(page)}
+        explainRequest={explainRequest}
+        onClearExplain={() => setExplainRequest(null)}
       />
 
       <PdfViewer
@@ -56,6 +60,10 @@ export function PdfReaderPage() {
         onOpenSidebar={() => setSidebarOpen(true)}
         onUpload={uploadPdf}
         onRequestDelete={setPendingDelete}
+        onExplainSelection={(text, pageNum) => {
+          setExplainRequest({ text, pageNum, ts: Date.now() });
+          setSidebarOpen(true);
+        }}
       />
 
       <ConfirmModal

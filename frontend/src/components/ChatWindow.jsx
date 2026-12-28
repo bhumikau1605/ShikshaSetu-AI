@@ -2,11 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import { Bot, Brain, Menu, Sparkles, X } from 'lucide-react';
 import { MessageBubble } from './MessageBubble';
 import { MessageInput } from './MessageInput';
+import { PaceBadge } from './PaceBadge';
 
 export function ChatWindow({
   session,
   messages,
   sessionSummary,
+  activePace,
   memoryMode,
   onToggleMemoryMode,
   loadingMessages,
@@ -48,6 +50,7 @@ export function ChatWindow({
         </div>
 
         <div className="flex shrink-0 items-center gap-2">
+          {memoryMode === 'memory' && <PaceBadge pace={activePace} />}
           {hasSummary && (
             <button
               type="button"

@@ -13,6 +13,11 @@ from app.services.memory_service import (
     load_session_memory,
     parse_summary,
 )
+from app.services.pace_service import (
+    build_pace_instruction,
+    get_latest_session_pace,
+    should_allow_question,
+)
 from app.services.rag_service import extract_citations, search_hybrid
 
 
@@ -134,6 +139,7 @@ def get_session_detail(session_id: str) -> dict[str, Any] | None:
         ).fetchall()
     data = dict(row)
     data["summary_json"] = parse_summary(data.get("summary_json"))
+    data["pace"] = get_latest_session_pace(data["learner_id"], session_id)
     data["messages"] = [
         {
             "id": m["id"],
@@ -183,7 +189,7 @@ def send_message(session_id: str, content: str, *, mode: str = "memory") -> dict
 
     with db_session() as conn:
         session_row = conn.execute(
-            "SELECT id, title, pdf_id FROM sessions WHERE id = ?",
+            "SELECT id, learner_id, title, pdf_id FROM sessions WHERE id = ?",
             (session_id,),
         ).fetchone()
         if not session_row:
@@ -194,7 +200,13 @@ def send_message(session_id: str, content: str, *, mode: str = "memory") -> dict
         ).fetchone()
         is_first_message = (count_row["cnt"] if count_row else 0) == 0
 
+    learner_id = session_row["learner_id"]
     pdf_id = session_row["pdf_id"]
+    memory = load_session_memory(session_id) if mode == "memory" else None
+    pace_info = get_latest_session_pace(learner_id, session_id) if mode == "memory" else None
+    allow_q = should_allow_question(clean_content, (memory or {}).get("recent_messages") or []) if mode == "memory" else False
+    pace_block = build_pace_instruction(pace_info, allow_question=allow_q) if mode == "memory" else ""
+
     citations: list[dict[str, Any]] = []
     rag_context_block = ""
 
@@ -207,8 +219,7 @@ def send_message(session_id: str, content: str, *, mode: str = "memory") -> dict
             )
             rag_context_block = f"COURSE_CONTEXT (from the uploaded PDF):\n{formatted}\n\n"
 
-    if mode == "memory":
-        memory = load_session_memory(session_id)
+    if mode == "memory" and memory is not None:
         base_prompt = build_memory_prompt(clean_content, memory)
     else:
         base_prompt = f"NEW_STUDENT_MESSAGE:\n{clean_content}"
@@ -221,14 +232,16 @@ def send_message(session_id: str, content: str, *, mode: str = "memory") -> dict
             "Answer ONLY using COURSE_CONTEXT. "
             "Cite page numbers inline like [p.1] or [p.4]. "
             "If the answer is not in COURSE_CONTEXT, clearly say that it is not covered in this PDF and do NOT guess. "
-            "Match the student's language (English, Hindi, or Hinglish) and keep explanations simple and clear."
-        )
+            "Match the student's language (English, Hindi, or Hinglish) and keep explanations simple and clear. "
+            f"{pace_block}"
+        ).strip()
     elif mode == "memory":
         system_instruction = (
             "You are ShikshaSetu AI, a helpful and concise study tutor. "
             "Use SESSION_SUMMARY and RECENT_TURNS to maintain continuity within this session. "
-            "Never invent details that were not shared in this session."
-        )
+            "Never invent details that were not shared in this session. "
+            f"{pace_block}"
+        ).strip()
     else:
         system_instruction = "You are ShikshaSetu AI, a helpful and concise study assistant."
 
@@ -278,5 +291,7 @@ def send_message(session_id: str, content: str, *, mode: str = "memory") -> dict
         "user_message": user_msg,
         "assistant_message": asst_msg,
         "citations": citations,
+        "pace": pace_info,
         "mode": mode,
+        "_meta": {"learner_id": learner_id, "pdf_id": pdf_id},
     }

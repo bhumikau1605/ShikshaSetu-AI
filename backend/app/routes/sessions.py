@@ -16,6 +16,7 @@ from app.schemas.session import (
 )
 from app.services.llm import LLMNotConfiguredError
 from app.services.memory_service import maybe_update_summary
+from app.services.pace_service import assess_and_update_pace
 from app.services.session_service import (
     create_session,
     delete_session,
@@ -93,5 +94,16 @@ def api_send_message(
         raise HTTPException(status_code=404, detail="Session not found.")
 
     if payload.mode == "memory":
+        meta = result.pop("_meta", {})
+        background_tasks.add_task(
+            assess_and_update_pace,
+            learner_id=meta.get("learner_id", "default"),
+            session_id=session_id,
+            user_message=payload.content,
+            assistant_reply=result["assistant_message"]["content"],
+            pdf_id=meta.get("pdf_id"),
+        )
         background_tasks.add_task(maybe_update_summary, session_id)
+    else:
+        result.pop("_meta", None)
     return result

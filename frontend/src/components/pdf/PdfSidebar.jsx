@@ -14,6 +14,8 @@ export function PdfSidebar({
   onSelectPdf,
   onRequestDelete,
   onJumpToPage,
+  explainRequest,
+  onClearExplain,
 }) {
   const inputRef = useRef(null);
 
@@ -143,7 +145,12 @@ export function PdfSidebar({
           )}
         </div>
 
-        <PdfRagPanel pdf={activePdf} onJumpToPage={onJumpToPage} />
+        <PdfRagPanel
+          pdf={activePdf}
+          onJumpToPage={onJumpToPage}
+          explainRequest={explainRequest}
+          onClearExplain={onClearExplain}
+        />
       </aside>
     </>
   );

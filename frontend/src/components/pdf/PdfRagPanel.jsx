@@ -1,25 +1,29 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Bot, Loader2, Send, Sparkles } from 'lucide-react';
 import { chatApi } from '../../services/api';
+import { PaceBadge } from '../PaceBadge';
 
 const QUICK_PROMPTS = [
   'Summarize key points',
   'Explain in simple Hinglish',
 ];
 
-export function PdfRagPanel({ pdf, onJumpToPage }) {
+export function PdfRagPanel({ pdf, onJumpToPage, explainRequest, onClearExplain }) {
   const [sessionId, setSessionId] = useState(null);
   const [messages, setMessages] = useState([]);
+  const [pace, setPace] = useState(null);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState(null);
   const bottomRef = useRef(null);
+  const lastExplainTsRef = useRef(null);
 
   useEffect(() => {
     if (!pdf?.id) {
       setSessionId(null);
       setMessages([]);
+      setPace(null);
       return undefined;
     }
 
@@ -34,10 +38,14 @@ export function PdfRagPanel({ pdf, onJumpToPage }) {
         if (existing) {
           setSessionId(existing.id);
           const detail = await chatApi.getSession(existing.id);
-          if (!cancelled) setMessages(detail.messages || []);
+          if (!cancelled) {
+            setMessages(detail.messages || []);
+            setPace(detail.pace || null);
+          }
         } else {
           setSessionId(null);
           setMessages([]);
+          setPace(null);
         }
       } catch (err) {
         if (!cancelled) setError(err.message);
@@ -55,47 +63,71 @@ export function PdfRagPanel({ pdf, onJumpToPage }) {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, sending]);
 
-  const sendQuestion = async (rawText) => {
-    const text = rawText.trim();
-    if (!pdf?.id || !text || sending) return;
-    setError(null);
-    setInput('');
+  const sendQuestion = useCallback(
+    async (rawText) => {
+      const text = rawText.trim();
+      if (!pdf?.id || !text || sending) return;
+      setError(null);
+      setInput('');
 
-    let targetSessionId = sessionId;
-    if (!targetSessionId) {
+      let targetSessionId = sessionId;
+      if (!targetSessionId) {
+        try {
+          const created = await chatApi.createSession(`PDF: ${pdf.title}`, 'default', pdf.id);
+          targetSessionId = created.id;
+          setSessionId(created.id);
+        } catch (err) {
+          setError(err.message);
+          setInput(text);
+          return;
+        }
+      }
+
+      const tempId = `temp-${Date.now()}`;
+      setMessages((prev) => [
+        ...prev,
+        { id: tempId, role: 'user', content: text, citations: [] },
+      ]);
+      setSending(true);
+
       try {
-        const created = await chatApi.createSession(`PDF: ${pdf.title}`, 'default', pdf.id);
-        targetSessionId = created.id;
-        setSessionId(created.id);
+        const res = await chatApi.sendMessage(targetSessionId, text, 'memory');
+        setMessages((prev) => [
+          ...prev.filter((m) => m.id !== tempId),
+          res.user_message,
+          res.assistant_message,
+        ]);
+        if (res.pace) setPace(res.pace);
+        setTimeout(() => {
+          chatApi
+            .getSession(targetSessionId)
+            .then((detail) => {
+              if (detail?.pace) setPace(detail.pace);
+            })
+            .catch(() => {});
+        }, 2500);
       } catch (err) {
+        setMessages((prev) => prev.filter((m) => m.id !== tempId));
         setError(err.message);
         setInput(text);
-        return;
+      } finally {
+        setSending(false);
       }
-    }
+    },
+    [pdf?.id, pdf?.title, sending, sessionId]
+  );
 
-    const tempId = `temp-${Date.now()}`;
-    setMessages((prev) => [
-      ...prev,
-      { id: tempId, role: 'user', content: text, citations: [] },
-    ]);
-    setSending(true);
+  // Send selected PDF text directly into the SAME chat thread for natural, pace-aware explanation & follow-ups.
+  useEffect(() => {
+    if (!explainRequest || !pdf?.id || loading || sending) return;
+    if (lastExplainTsRef.current === explainRequest.ts) return;
+    lastExplainTsRef.current = explainRequest.ts;
 
-    try {
-      const res = await chatApi.sendMessage(targetSessionId, text, 'memory');
-      setMessages((prev) => [
-        ...prev.filter((m) => m.id !== tempId),
-        res.user_message,
-        res.assistant_message,
-      ]);
-    } catch (err) {
-      setMessages((prev) => prev.filter((m) => m.id !== tempId));
-      setError(err.message);
-      setInput(text);
-    } finally {
-      setSending(false);
-    }
-  };
+    const pageTag = explainRequest.pageNum ? ` (from page ${explainRequest.pageNum})` : '';
+    const prompt = `Explain this${pageTag}:\n"${explainRequest.text}"`;
+    sendQuestion(prompt);
+    onClearExplain?.();
+  }, [explainRequest, pdf?.id, loading, sending, sendQuestion, onClearExplain]);
 
   if (!pdf) {
     return (
@@ -115,17 +147,20 @@ export function PdfRagPanel({ pdf, onJumpToPage }) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col border-t border-slate-800 bg-slate-950/60">
-      <div className="flex items-center justify-between px-3 py-2 border-b border-slate-800/80">
+      <div className="flex items-center justify-between border-b border-slate-800/80 px-3 py-2">
         <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-200">
           <Bot className="h-4 w-4 text-indigo-400" />
           AI PDF Tutor
         </div>
-        <span className="rounded-full border border-emerald-500/40 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-300">
-          Grounded • RAG
-        </span>
+        <div className="flex items-center gap-1.5">
+          <PaceBadge pace={pace} compact />
+          <span className="rounded-full border border-emerald-500/40 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-300">
+            RAG
+          </span>
+        </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-3 py-2.5 space-y-2.5">
+      <div className="flex-1 space-y-2.5 overflow-y-auto px-3 py-2.5">
         {loading ? (
           <div className="flex items-center gap-2 py-4 text-xs text-slate-400">
             <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -135,7 +170,8 @@ export function PdfRagPanel({ pdf, onJumpToPage }) {
           <div className="py-2">
             <p className="mb-2 flex items-center gap-1 text-[11px] text-slate-400">
               <Sparkles className="h-3 w-3 text-indigo-400" />
-              Ask anything from <span className="truncate font-medium text-slate-200">{pdf.title}</span>
+              Select any text or ask from{' '}
+              <span className="truncate font-medium text-slate-200">{pdf.title}</span>
             </p>
             <div className="flex flex-wrap gap-1.5">
               {QUICK_PROMPTS.map((q) => (

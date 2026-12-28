@@ -39,4 +39,18 @@ export const pdfApi = {
     });
     return handleResponse(res);
   },
+
+  explainText: async (pdfId, { selectedText, pageNum = null, lang = 'hinglish', readingLevel = 'simple' }) => {
+    const res = await fetch(`${API_BASE_URL}/api/pdfs/${encodeURIComponent(pdfId)}/explain`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        selected_text: selectedText,
+        page_num: pageNum,
+        lang,
+        reading_level: readingLevel,
+      }),
+    });
+    return handleResponse(res);
+  },
 };
