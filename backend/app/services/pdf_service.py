@@ -11,6 +11,7 @@ import pymupdf
 
 from app.config import settings
 from app.db import db_session
+from app.services.storage_service import delete_pdf_object, get_pdf_bytes, put_pdf
 
 MAX_PDF_BYTES = 20 * 1024 * 1024  # 20 MB
 CHUNK_TARGET_WORDS = 350
@@ -49,9 +50,9 @@ def _sanitize_fts_query(query: str) -> str:
     return " OR ".join(f'"{t}"*' for t in tokens[:8])
 
 
-def _extract_pages(file_path: Path) -> list[tuple[int, str]]:
+def _extract_pages(content: bytes) -> list[tuple[int, str]]:
     pages: list[tuple[int, str]] = []
-    with pymupdf.open(str(file_path)) as doc:
+    with pymupdf.open(stream=content, filetype="pdf") as doc:
         for idx, page in enumerate(doc, start=1):
             raw = (page.get_text("text") or "").strip()
             pages.append((idx, raw))
@@ -101,19 +102,15 @@ def ingest_pdf(
     safe_name = Path(filename or "document.pdf").name
     clean_title = (title or Path(safe_name).stem or "Untitled PDF").strip()
 
-    settings.UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
-    file_path = (settings.UPLOAD_DIR / f"{pdf_id}.pdf").resolve()
-    file_path.write_bytes(content)
-
     try:
-        pages = _extract_pages(file_path)
+        pages = _extract_pages(content)
     except Exception as exc:
-        file_path.unlink(missing_ok=True)
         raise ValueError("Could not parse PDF file.") from exc
 
     if not pages:
-        file_path.unlink(missing_ok=True)
         raise ValueError("PDF contains no pages.")
+
+    stored_ref = put_pdf(f"{pdf_id}.pdf", content)
 
     full_text = " ".join(t for _, t in pages if t).strip()
     quick_summary = " ".join(full_text.split()[:60]) if full_text else ""
@@ -126,7 +123,7 @@ def ingest_pdf(
             INSERT INTO pdfs (id, learner_id, title, filename, file_path, page_count, source_lang, summary)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            (pdf_id, learner_id, clean_title, safe_name, str(file_path), len(pages), source_lang, quick_summary),
+            (pdf_id, learner_id, clean_title, safe_name, stored_ref, len(pages), source_lang, quick_summary),
         )
         for page_num, text in pages:
             conn.execute(
@@ -195,7 +192,7 @@ def get_pdf_detail(pdf_id: str) -> dict[str, Any] | None:
     return data
 
 
-def get_pdf_file_path(pdf_id: str) -> tuple[Path, str] | None:
+def get_pdf_file_bytes(pdf_id: str) -> tuple[bytes, str] | None:
     with db_session() as conn:
         row = conn.execute(
             "SELECT file_path, filename FROM pdfs WHERE id = ?",
@@ -203,10 +200,10 @@ def get_pdf_file_path(pdf_id: str) -> tuple[Path, str] | None:
         ).fetchone()
     if not row:
         return None
-    path = Path(row["file_path"]).resolve()
-    if not path.exists():
+    data = get_pdf_bytes(row["file_path"])
+    if data is None:
         return None
-    return path, row["filename"]
+    return data, row["filename"]
 
 
 def get_pdf_page(pdf_id: str, page_num: int) -> dict[str, Any] | None:
@@ -246,8 +243,8 @@ def delete_pdf(pdf_id: str) -> bool:
         row = conn.execute("SELECT file_path FROM pdfs WHERE id = ?", (pdf_id,)).fetchone()
         if not row:
             return False
-        file_path = Path(row["file_path"]).resolve()
+        stored_ref = row["file_path"]
         conn.execute("DELETE FROM chunks_fts WHERE pdf_id = ?", (pdf_id,))
         conn.execute("DELETE FROM pdfs WHERE id = ?", (pdf_id,))
-    file_path.unlink(missing_ok=True)
+    delete_pdf_object(stored_ref)
     return True

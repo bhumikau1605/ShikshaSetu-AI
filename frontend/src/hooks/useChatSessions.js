@@ -1,0 +1,186 @@
+import { useCallback, useEffect, useState } from 'react';
+import { chatApi } from '../services/api';
+
+export function useChatSessions() {
+  const [sessions, setSessions] = useState([]);
+  const [activeSessionId, setActiveSessionId] = useState(null);
+  const [messages, setMessages] = useState([]);
+  const [sessionSummary, setSessionSummary] = useState({});
+  const [memoryMode, setMemoryMode] = useState('memory');
+  const [loadingSessions, setLoadingSessions] = useState(true);
+  const [loadingMessages, setLoadingMessages] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState(null);
+
+  const fetchSessions = useCallback(async () => {
+    setLoadingSessions(true);
+    try {
+      const data = await chatApi.listSessions();
+      const list = data.sessions || [];
+      setSessions(list);
+      return list;
+    } catch (err) {
+      setError(err.message);
+      return [];
+    } finally {
+      setLoadingSessions(false);
+    }
+  }, []);
+
+  const selectSession = useCallback(async (sessionId) => {
+    setActiveSessionId(sessionId);
+    setError(null);
+    if (!sessionId) {
+      setMessages([]);
+      setSessionSummary({});
+      return;
+    }
+    setLoadingMessages(true);
+    try {
+      const detail = await chatApi.getSession(sessionId);
+      setMessages(detail.messages || []);
+      setSessionSummary(detail.summary_json || {});
+    } catch (err) {
+      setError(err.message);
+      setMessages([]);
+      setSessionSummary({});
+    } finally {
+      setLoadingMessages(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    let mounted = true;
+    (async () => {
+      const list = await fetchSessions();
+      if (mounted && list.length > 0) {
+        await selectSession(list[0].id);
+      }
+    })();
+    return () => {
+      mounted = false;
+    };
+  }, [fetchSessions, selectSession]);
+
+  const createNewSession = useCallback(async () => {
+    setError(null);
+    try {
+      const created = await chatApi.createSession('New Chat');
+      setSessions((prev) => [created, ...prev]);
+      setActiveSessionId(created.id);
+      setMessages([]);
+      return created;
+    } catch (err) {
+      setError(err.message);
+      return null;
+    }
+  }, []);
+
+  const renameSession = useCallback(async (sessionId, newTitle) => {
+    setError(null);
+    try {
+      const updated = await chatApi.renameSession(sessionId, newTitle);
+      setSessions((prev) => prev.map((s) => (s.id === sessionId ? updated : s)));
+    } catch (err) {
+      setError(err.message);
+    }
+  }, []);
+
+  const deleteSession = useCallback(
+    async (sessionId) => {
+      setError(null);
+      try {
+        await chatApi.deleteSession(sessionId);
+        let nextId = null;
+        setSessions((prev) => {
+          const remaining = prev.filter((s) => s.id !== sessionId);
+          if (activeSessionId === sessionId) {
+            nextId = remaining.length > 0 ? remaining[0].id : null;
+          }
+          return remaining;
+        });
+        if (activeSessionId === sessionId) {
+          await selectSession(nextId);
+        }
+      } catch (err) {
+        setError(err.message);
+      }
+    },
+    [activeSessionId, selectSession]
+  );
+
+  const sendMessage = useCallback(
+    async (content) => {
+      const text = content.trim();
+      if (!text || sending) return false;
+      setError(null);
+
+      let targetId = activeSessionId;
+      if (!targetId) {
+        const created = await createNewSession();
+        if (!created) return false;
+        targetId = created.id;
+      }
+
+      const tempId = `temp-${Date.now()}`;
+      setMessages((prev) => [
+        ...prev,
+        { id: tempId, session_id: targetId, role: 'user', content: text, created_at: new Date().toISOString() },
+      ]);
+      setSending(true);
+
+      try {
+        const res = await chatApi.sendMessage(targetId, text, memoryMode);
+        setMessages((prev) => [
+          ...prev.filter((m) => m.id !== tempId),
+          res.user_message,
+          res.assistant_message,
+        ]);
+        setSessions((prev) => {
+          const others = prev.filter((s) => s.id !== targetId);
+          const current = prev.find((s) => s.id === targetId);
+          if (!current) return prev;
+          return [
+            {
+              ...current,
+              title: res.session_title,
+              message_count: (current.message_count || 0) + 2,
+              updated_at: res.assistant_message.created_at,
+            },
+            ...others,
+          ];
+        });
+        return true;
+      } catch (err) {
+        setMessages((prev) => prev.filter((m) => m.id !== tempId));
+        setError(err.message);
+        return false;
+      } finally {
+        setSending(false);
+      }
+    },
+    [activeSessionId, createNewSession, memoryMode, sending]
+  );
+
+  const activeSession = sessions.find((s) => s.id === activeSessionId) || null;
+
+  return {
+    sessions,
+    activeSession,
+    activeSessionId,
+    messages,
+    sessionSummary,
+    memoryMode,
+    setMemoryMode,
+    loadingSessions,
+    loadingMessages,
+    sending,
+    error,
+    clearError: () => setError(null),
+    selectSession,
+    createNewSession,
+    renameSession,
+    deleteSession,
+    sendMessage,
+  };
+}

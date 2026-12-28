@@ -1,8 +1,9 @@
-"""Single Gemini LLM wrapper with structured Pydantic JSON validation."""
+"""Single Gemini LLM wrapper with singleton client, fallback models, and Pydantic JSON validation."""
 
 from __future__ import annotations
 
 import json
+import logging
 import re
 from typing import Iterator, Type, TypeVar
 
@@ -12,7 +13,10 @@ from pydantic import BaseModel
 
 from app.config import settings
 
+logger = logging.getLogger(__name__)
 T = TypeVar("T", bound=BaseModel)
+
+_client: genai.Client | None = None
 
 
 class LLMNotConfiguredError(RuntimeError):
@@ -20,9 +24,21 @@ class LLMNotConfiguredError(RuntimeError):
 
 
 def _get_client() -> genai.Client:
+    global _client
     if not settings.GEMINI_API_KEY:
         raise LLMNotConfiguredError("GEMINI_API_KEY is not configured in backend/.env")
-    return genai.Client(api_key=settings.GEMINI_API_KEY)
+    if _client is None:
+        _client = genai.Client(api_key=settings.GEMINI_API_KEY)
+    return _client
+
+
+def _model_candidates(*, use_helper: bool) -> list[str]:
+    primary = settings.GEMINI_HELPER_MODEL if use_helper else settings.GEMINI_TUTOR_MODEL
+    candidates = [primary]
+    fallback = settings.GEMINI_FALLBACK_MODEL
+    if fallback and fallback not in candidates:
+        candidates.append(fallback)
+    return candidates
 
 
 def _strip_code_fences(raw: str) -> str:
@@ -39,17 +55,24 @@ def generate_text(
     temperature: float = 0.3,
 ) -> str:
     client = _get_client()
-    model = settings.GEMINI_HELPER_MODEL if use_helper else settings.GEMINI_TUTOR_MODEL
     config = types.GenerateContentConfig(
         system_instruction=system_instruction,
         temperature=temperature,
     )
-    response = client.models.generate_content(
-        model=model,
-        contents=prompt,
-        config=config,
-    )
-    return (response.text or "").strip()
+    last_exc: Exception | None = None
+    for model in _model_candidates(use_helper=use_helper):
+        try:
+            response = client.models.generate_content(
+                model=model,
+                contents=prompt,
+                config=config,
+            )
+            return (response.text or "").strip()
+        except Exception as exc:
+            last_exc = exc
+            logger.warning("Gemini model %s failed (%s): %s", model, type(exc).__name__, exc)
+    assert last_exc is not None
+    raise last_exc
 
 
 def generate_json(
@@ -61,20 +84,27 @@ def generate_json(
     temperature: float = 0.2,
 ) -> T:
     client = _get_client()
-    model = settings.GEMINI_HELPER_MODEL if use_helper else settings.GEMINI_TUTOR_MODEL
     config = types.GenerateContentConfig(
         system_instruction=system_instruction,
         temperature=temperature,
         response_mime_type="application/json",
         response_schema=schema,
     )
-    response = client.models.generate_content(
-        model=model,
-        contents=prompt,
-        config=config,
-    )
-    raw = _strip_code_fences(response.text or "{}")
-    return schema.model_validate(json.loads(raw))
+    last_exc: Exception | None = None
+    for model in _model_candidates(use_helper=use_helper):
+        try:
+            response = client.models.generate_content(
+                model=model,
+                contents=prompt,
+                config=config,
+            )
+            raw = _strip_code_fences(response.text or "{}")
+            return schema.model_validate(json.loads(raw))
+        except Exception as exc:
+            last_exc = exc
+            logger.warning("Gemini JSON model %s failed (%s): %s", model, type(exc).__name__, exc)
+    assert last_exc is not None
+    raise last_exc
 
 
 def stream_text(
@@ -85,7 +115,7 @@ def stream_text(
     temperature: float = 0.3,
 ) -> Iterator[str]:
     client = _get_client()
-    model = settings.GEMINI_HELPER_MODEL if use_helper else settings.GEMINI_TUTOR_MODEL
+    model = _model_candidates(use_helper=use_helper)[0]
     config = types.GenerateContentConfig(
         system_instruction=system_instruction,
         temperature=temperature,

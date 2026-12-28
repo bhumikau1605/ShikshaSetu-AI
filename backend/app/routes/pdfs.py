@@ -2,24 +2,26 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile
-from fastapi.responses import FileResponse
+from fastapi import APIRouter, BackgroundTasks, File, Form, HTTPException, Query, UploadFile
+from fastapi.responses import Response
 
 from app.services.pdf_service import (
     delete_pdf,
     get_pdf_detail,
-    get_pdf_file_path,
+    get_pdf_file_bytes,
     get_pdf_page,
     ingest_pdf,
     list_pdfs,
     search_pdf_chunks,
 )
+from app.services.rag_service import index_pdf_embeddings
 
 router = APIRouter(prefix="/api/pdfs", tags=["pdfs"])
 
 
 @router.post("/upload", status_code=201)
 async def upload_pdf(
+    background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
     title: str | None = Form(default=None),
     source_lang: str = Form(default="en"),
@@ -39,6 +41,8 @@ async def upload_pdf(
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if pdf.get("id"):
+        background_tasks.add_task(index_pdf_embeddings, pdf["id"])
     return pdf
 
 
@@ -56,12 +60,16 @@ def get_single_pdf(pdf_id: str) -> dict:
 
 
 @router.get("/{pdf_id}/file")
-def download_pdf_file(pdf_id: str) -> FileResponse:
-    found = get_pdf_file_path(pdf_id)
+def download_pdf_file(pdf_id: str) -> Response:
+    found = get_pdf_file_bytes(pdf_id)
     if not found:
         raise HTTPException(status_code=404, detail="PDF file not found.")
-    path, filename = found
-    return FileResponse(path=str(path), media_type="application/pdf", filename=filename)
+    data, filename = found
+    return Response(
+        content=data,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'inline; filename="{filename}"'},
+    )
 
 
 @router.get("/{pdf_id}/pages/{page_num}")

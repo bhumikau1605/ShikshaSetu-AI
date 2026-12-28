@@ -11,6 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.config import settings
 from app.db import db_session, init_db
 from app.routes.pdfs import router as pdfs_router
+from app.routes.sessions import router as sessions_router
 
 
 @asynccontextmanager
@@ -35,6 +36,7 @@ app.add_middleware(
 )
 
 app.include_router(pdfs_router)
+app.include_router(sessions_router)
 
 
 @app.get("/api/health", tags=["system"])
