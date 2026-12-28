@@ -13,9 +13,9 @@ load_dotenv(BASE_DIR / ".env")
 
 class Settings:
     GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY", "").strip()
-    GEMINI_TUTOR_MODEL: str = os.getenv("GEMINI_TUTOR_MODEL", "gemini-2.5-flash").strip()
-    GEMINI_HELPER_MODEL: str = os.getenv("GEMINI_HELPER_MODEL", "gemini-2.5-flash-lite").strip()
-    GEMINI_EMBED_MODEL: str = os.getenv("GEMINI_EMBED_MODEL", "text-embedding-004").strip()
+    GEMINI_TUTOR_MODEL: str = os.getenv("GEMINI_TUTOR_MODEL", "gemini-3.5-flash").strip()
+    GEMINI_HELPER_MODEL: str = os.getenv("GEMINI_HELPER_MODEL", "gemini-3.5-flash-lite").strip()
+    GEMINI_EMBED_MODEL: str = os.getenv("GEMINI_EMBED_MODEL", "gemini-embedding-001").strip()
 
     DATABASE_PATH: Path = (BASE_DIR / os.getenv("DATABASE_PATH", "data/shikshasetu.db")).resolve()
     UPLOAD_DIR: Path = (BASE_DIR / os.getenv("UPLOAD_DIR", "data/uploads")).resolve()
