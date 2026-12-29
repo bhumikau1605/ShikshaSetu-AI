@@ -1,139 +1,125 @@
-import { useNavigate, Link, NavLink } from 'react-router-dom';
-import { Activity, Headphones, Home, Library, Menu, Notebook, Plus } from 'lucide-react';
-import { useState } from 'react';
-import { VoiceAssistant } from '@/components/layout/VoiceAssistant';
-import { cn } from '@/lib/utils';
-import { useNotebookStore } from '@/stores/notebookStore';
+import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react';
+import * as DialogPrimitive from '@radix-ui/react-dialog';
+import { motion } from 'framer-motion';
+import { Menu, Mic, Search } from 'lucide-react';
+import { Link, useLocation } from 'react-router-dom';
+import { AppSidebar } from '@/components/layout/AppSidebar';
+import { CommandMenu } from '@/components/layout/CommandMenu';
+import { Logo } from '@/components/layout/Logo';
+import { CreateNotebookDialog } from '@/components/notebooks/CreateNotebookDialog';
+import { SpeechPlayer } from '@/components/study/SpeechPlayer';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { DialogOverlay, DialogPortal } from '@/components/ui/dialog';
+import { VoiceControl } from '@/components/voice/VoiceControl';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
+import { useStudyTimer } from '@/hooks/useStudyTimer';
+import { settle } from '@/lib/motion';
+import { useSettingsStore } from '@/stores/settingsStore';
+import { useUIStore } from '@/stores/uiStore';
 
-export function AppShell({ children }: { children: React.ReactNode }) {
-  const navigate = useNavigate();
-  const [localSidebarOpen, setLocalSidebarOpen] = useState(false);
-  const notebooks = useNotebookStore((state) => state.notebooks);
+const SIDEBAR_WIDTH = 248;
+const RAIL_WIDTH = 68;
+const TOP_BAR_HEIGHT = 57;
 
-  const isOpen = localSidebarOpen;
+export function AppShell({ children }: { children: ReactNode }) {
+  const { pathname } = useLocation();
+  const drawerOpen = useUIStore((state) => state.mobileDrawerOpen);
+  const setDrawerOpen = useUIStore((state) => state.setMobileDrawerOpen);
+  const setVoiceOpen = useUIStore((state) => state.setVoiceOpen);
+  const setSearchOpen = useUIStore((state) => state.setSearchOpen);
+  const isMobile = !useMediaQuery('(min-width: 768px)');
+  const isWide = useMediaQuery('(min-width: 1100px)');
+  const mainRef = useRef<HTMLElement>(null);
+
+  // A notebook starts with icons only, because the learning area needs the room. Each choice is remembered.
+  const workspaceId = pathname.match(/^\/notebooks\/([^/]+)/)?.[1];
+  const place = workspaceId ? 'notebook' : 'browse';
+  const { sidebarOpen, update: updateSettings } = useSettingsStore();
+  const collapsed = !isWide || !sidebarOpen[place];
+  useStudyTimer(workspaceId);
+
+  useEffect(() => {
+    mainRef.current?.scrollTo(0, 0);
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!isMobile) setDrawerOpen(false);
+  }, [isMobile, setDrawerOpen]);
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-paper text-ink">
-      <header className="flex shrink-0 items-center justify-between border-b border-border bg-paper px-5 py-3">
-        <div className="flex items-center gap-2">
+    <div
+      className="flex h-dvh flex-col overflow-hidden bg-paper text-ink md:flex-row"
+      style={{ '--shell-top': isMobile ? `${TOP_BAR_HEIGHT}px` : '0px' } as CSSProperties}
+    >
+      {isMobile ? (
+        <header className="flex shrink-0 items-center gap-1 border-b border-border px-2" style={{ height: TOP_BAR_HEIGHT }}>
           <button
             type="button"
-            aria-label="Toggle sidebar"
-            aria-expanded={localSidebarOpen}
-            onClick={() => setLocalSidebarOpen((prev) => !prev)}
-            className="rounded-md p-1.5 text-slate-500 hover:bg-paper-soft hover:text-ink md:hidden"
+            aria-label="Open menu"
+            onClick={() => setDrawerOpen(true)}
+            className="flex h-11 w-11 items-center justify-center rounded-lg transition hover:bg-paper-soft"
           >
             <Menu className="h-5 w-5" />
           </button>
-          <span className="ml-2 text-xs font-semibold tracking-wider text-slate-400 md:hidden">
-            {isOpen ? 'Close' : 'Menu'}
-          </span>
-        </div>
-
-        <div className="flex items-center gap-4">
-          <div className="relative flex-1 max-w-md">
-            <input
-              type="text"
-              placeholder="Search notebooks, sources, notes..."
-              className="h-9 w-full rounded-md border border-border bg-paper px-3 py-1.5 text-sm placeholder-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cobalt"
-            />
-          </div>
-
-          <div className="flex items-center gap-2 text-sm text-ink-soft">
-            <div className="flex h-6 w-6 items-center justify-center rounded-full bg-cobalt-soft text-cobalt">
-              <span className="text-[10px] font-medium">S</span>
-            </div>
-          </div>
-        </div>
-      </header>
-
-      <div className="relative flex flex-1 overflow-hidden">
+          <Link to="/" className="flex h-11 flex-1 items-center gap-2.5 font-serif text-xl">
+            <span className="text-cobalt"><Logo /></span> ShikshaSetu
+          </Link>
+          <button
+            type="button"
+            aria-label="Search"
+            onClick={() => setSearchOpen(true)}
+            className="flex h-11 w-11 items-center justify-center rounded-lg transition hover:bg-paper-soft"
+          >
+            <Search className="h-5 w-5" />
+          </button>
+          <button
+            type="button"
+            aria-label="Voice commands"
+            onClick={() => setVoiceOpen(true)}
+            className="flex h-11 w-11 items-center justify-center rounded-lg transition hover:bg-paper-soft"
+          >
+            <Mic className="h-5 w-5" />
+          </button>
+        </header>
+      ) : (
         <aside
-          className={cn(
-            "fixed inset-y-0 left-0 z-40 flex w-80 shrink-0 flex-col border-r border-border bg-paper transition-transform duration-300",
-            isOpen ? "translate-x-0" : "-translate-x-full",
-            "md:static md:translate-x-0"
-          )}
+          className="shrink-0 overflow-hidden bg-navy-deep transition-[width] duration-200 ease-out motion-reduce:transition-none"
+          style={{ width: collapsed ? RAIL_WIDTH : SIDEBAR_WIDTH }}
         >
-          <div className="border-b border-border p-4">
-            <Link to="/" className="flex items-center gap-2 text-inherit no-underline">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-cobalt text-white">
-                <Notebook className="h-5 w-5" />
-              </div>
-              <div>
-                <h1 className="text-sm font-semibold text-ink">LearnMate</h1>
-                <p className="text-[11px] text-slate-500">AI Learning Workspace</p>
-              </div>
-            </Link>
-          </div>
-
-          <div className="p-3">
-            <button
-              type="button"
-              onClick={() => navigate('/notebooks')}
-              className="flex w-full items-center justify-center gap-2 rounded-md bg-cobalt px-3 py-2.5 text-sm font-medium text-white hover:bg-cobalt/90"
-            >
-              <Plus className="h-4 w-4" />
-              New Notebook
-            </button>
-          </div>
-
-          <div className="flex-1 overflow-y-auto p-3 pb-3">
-            <nav aria-label="Main navigation" className="mb-5 space-y-1">
-              {[
-                { to: '/', label: 'Home', icon: Home, end: true },
-                { to: '/notebooks', label: 'Notebook library', icon: Library, end: true },
-                { to: '/live-reading', label: 'Live Reading', icon: Headphones, end: true },
-                { to: '/progress', label: 'Progress', icon: Activity, end: true },
-              ].map(({ to, label, icon: Icon, end }) => (
-                <NavLink
-                  key={to}
-                  to={to}
-                  end={end}
-                  onClick={() => setLocalSidebarOpen(false)}
-                  className={({ isActive }) => cn(
-                    'flex items-center gap-3 rounded-lg px-3 py-2 text-sm no-underline transition',
-                    isActive ? 'bg-cobalt-soft font-medium text-cobalt' : 'text-ink-soft hover:bg-paper-soft hover:text-ink'
-                  )}
-                >
-                  <Icon className="h-4 w-4" />
-                  {label}
-                </NavLink>
-              ))}
-            </nav>
-            <p className="mb-2 px-2 text-[11px] font-medium uppercase tracking-wider text-slate-500">
-              Your Notebooks
-            </p>
-            <div className="space-y-1">
-              {notebooks.map((notebook, index) => (
-                <Link
-                  key={notebook.id}
-                  to={`/notebooks/${notebook.id}`}
-                  onClick={() => setLocalSidebarOpen(false)}
-                  className="flex items-center gap-2 rounded-lg border border-transparent px-2.5 py-2 text-sm no-underline transition hover:border-cobalt/20 hover:bg-paper-soft"
-                >
-                  <span className={cn(
-                    'h-2 w-2 rounded-full',
-                    ['bg-cobalt', 'bg-lime', 'bg-apricot'][index % 3]
-                  )} />
-                  <span className="truncate">{notebook.title}</span>
-                </Link>
-              ))}
-            </div>
-          </div>
+          <AppSidebar collapsed={collapsed} onToggle={isWide ? () => updateSettings({ sidebarOpen: { ...sidebarOpen, [place]: collapsed } }) : undefined} />
         </aside>
-        <main className="flex-1 min-w-0 overflow-y-auto bg-paper/50">{children}</main>
-      </div>
-
-      {isOpen && (
-        <div
-          className="fixed inset-0 z-30 bg-black/30 md:hidden"
-          onClick={() => setLocalSidebarOpen(false)}
-          aria-hidden="true"
-        />
       )}
 
-      <VoiceAssistant listening={false} onToggle={() => {}} />
+      <main ref={mainRef} className="min-h-0 min-w-0 flex-1 overflow-y-auto">
+        <motion.div
+          key={workspaceId ? `/notebooks/${workspaceId}` : pathname}
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={settle}
+          className="min-h-full"
+        >
+          {children}
+        </motion.div>
+      </main>
+
+      <DialogPrimitive.Root open={drawerOpen} onOpenChange={setDrawerOpen}>
+        <DialogPortal>
+          <DialogOverlay />
+          <DialogPrimitive.Content
+            aria-describedby={undefined}
+            className="fixed inset-y-0 left-0 z-50 w-72 bg-navy-deep shadow-panel outline-none data-[state=open]:animate-drawer-in data-[state=closed]:animate-drawer-out"
+          >
+            <DialogPrimitive.Title className="sr-only">Menu</DialogPrimitive.Title>
+            <AppSidebar onNavigate={() => setDrawerOpen(false)} />
+          </DialogPrimitive.Content>
+        </DialogPortal>
+      </DialogPrimitive.Root>
+
+      <CommandMenu />
+      <VoiceControl />
+      <SpeechPlayer />
+      <ConfirmDialog />
+      <CreateNotebookDialog />
     </div>
   );
 }

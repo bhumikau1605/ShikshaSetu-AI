@@ -1,20 +1,20 @@
-import { create } from 'zustand';
 import type { Edge, Node } from '@xyflow/react';
+import { createCollection } from '@/stores/createCollection';
 
-export type LabNode = Node<{ label: string; detail: string }>;
+export type NodeTone = 'main' | 'step' | 'detail' | 'note';
+export type LabNode = Node<{ label: string; detail: string; tone: NodeTone }>;
+export type DiagramKind =
+  | 'concept' | 'mindmap' | 'flowchart' | 'process' | 'sequence' | 'timeline' | 'comparison' | 'architecture';
 
 export interface LabDiagram {
+  id: string;
+  notebookId: string;
+  title: string;
+  kind: DiagramKind;
   nodes: LabNode[];
   edges: Edge[];
+  updatedAt: string;
+  isSample?: boolean;
 }
 
-interface VisualLabState {
-  diagrams: Record<string, LabDiagram>;
-  saveDiagram: (notebookId: string, diagram: LabDiagram) => void;
-}
-
-export const useVisualLabStore = create<VisualLabState>((set) => ({
-  diagrams: {},
-  saveDiagram: (notebookId, diagram) =>
-    set((state) => ({ diagrams: { ...state.diagrams, [notebookId]: diagram } })),
-}));
+export const useDiagramStore = createCollection<LabDiagram>();

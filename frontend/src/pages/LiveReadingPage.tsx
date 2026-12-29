@@ -73,7 +73,7 @@ export function LiveReadingPage() {
         <ArrowLeft className="h-3.5 w-3.5" /> Learning home
       </Link>
       <div className="grid gap-8 xl:grid-cols-[minmax(0,1fr)_300px]">
-        <main>
+        <div>
           <div className="mb-7 max-w-3xl">
             <p className="text-xs font-medium uppercase tracking-[0.16em] text-cobalt">Live Reading · sample text</p>
             <h1 className="mt-2 font-serif text-4xl leading-tight text-ink sm:text-5xl">The living cell</h1>
@@ -96,7 +96,7 @@ export function LiveReadingPage() {
               </button>
             ))}
           </article>
-        </main>
+        </div>
 
         <aside className="h-fit rounded-2xl border border-border bg-white/80 p-5 xl:sticky xl:top-6">
           <div className="flex items-center gap-3">
@@ -151,7 +151,7 @@ export function LiveReadingPage() {
 
           {error && <p role="alert" className="mt-4 rounded-lg bg-red-50 p-3 text-xs text-red-700">{error}</p>}
           <p className="mt-5 flex items-start gap-2 rounded-lg bg-apricot-soft p-3 text-[11px] leading-relaxed text-ink-soft">
-            <BookOpen className="mt-0.5 h-3.5 w-3.5 shrink-0 text-apricot" />
+            <BookOpen className="mt-0.5 h-3.5 w-3.5 shrink-0 text-apricot-deep" />
             This demo passage is sample content, not extracted from an uploaded PDF.
           </p>
         </aside>

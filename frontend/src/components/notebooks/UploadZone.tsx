@@ -1,8 +1,6 @@
-import { useRef, useState } from 'react';
+import { useRef } from 'react';
 import { Upload } from 'lucide-react';
-import { useNotebookStore, useSourceStore } from '@/stores/notebookStore';
-import { toast } from '@/components/ui/toaster';
-import { mockApi } from '@/lib/mockData';
+import { useUploadPdf } from '@/hooks/useUploadPdf';
 
 interface UploadZoneProps {
   notebookId: string;
@@ -11,10 +9,7 @@ interface UploadZoneProps {
 
 export function UploadZone({ notebookId, onSourceAdded }: UploadZoneProps) {
   const inputRef = useRef<HTMLInputElement>(null);
-  const [uploading, setUploading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const addSource = useSourceStore((state) => state.addSource);
-  const updateNotebook = useNotebookStore((state) => state.updateNotebook);
+  const { upload, uploading, error } = useUploadPdf(notebookId);
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -24,35 +19,7 @@ export function UploadZone({ notebookId, onSourceAdded }: UploadZoneProps) {
   };
 
   const handleUpload = async (file: File) => {
-    if (!file.name.toLowerCase().endsWith('.pdf')) {
-      setError('Please select a valid PDF file.');
-      toast({ title: 'Invalid file', description: 'Only PDF files are supported.' });
-      return;
-    }
-    setUploading(true);
-    setError(null);
-    let fileUrl: string | null = null;
-    try {
-      fileUrl = URL.createObjectURL(file);
-      const uploadedSource = await mockApi.uploadSource(file, notebookId);
-      const source = { ...uploadedSource, fileUrl };
-      addSource(source);
-      const currentCount =
-        useNotebookStore.getState().notebooks.find((notebook) => notebook.id === notebookId)?.sourceCount ?? 0;
-      updateNotebook(notebookId, {
-        sourceCount: currentCount + 1,
-        updatedAt: new Date().toISOString(),
-      });
-      onSourceAdded?.();
-      toast({ title: 'Source uploaded', description: `${file.name} is ready to read.` });
-    } catch (err) {
-      if (fileUrl) URL.revokeObjectURL(fileUrl);
-      const message = err instanceof Error ? err.message : 'Upload failed';
-      setError(message);
-      toast({ title: 'Upload failed', description: message });
-    } finally {
-      setUploading(false);
-    }
+    if (await upload(file)) onSourceAdded?.();
   };
 
   const handleDrop = async (event: React.DragEvent<HTMLDivElement>) => {
@@ -65,7 +32,7 @@ export function UploadZone({ notebookId, onSourceAdded }: UploadZoneProps) {
     <div
       onDragOver={(event) => event.preventDefault()}
       onDrop={handleDrop}
-      className="rounded-xl border border-dashed border-border bg-paper/50 p-8 text-center hover:border-cobalt/30 transition-colors"
+      className="rounded-xl border border-dashed border-slate-300 px-4 py-6 text-center transition-colors hover:border-cobalt hover:bg-cobalt-soft/40"
     >
       <input
         ref={inputRef}
@@ -78,7 +45,7 @@ export function UploadZone({ notebookId, onSourceAdded }: UploadZoneProps) {
         type="button"
         onClick={() => inputRef.current?.click()}
         disabled={uploading}
-        className="flex items-center justify-center gap-2 rounded-md bg-paper px-4 py-3 text-sm font-medium text-cobalt hover:bg-cobalt/5"
+        className="mx-auto flex items-center justify-center gap-2 rounded-md px-4 py-3 text-sm font-medium text-cobalt hover:bg-cobalt/5"
       >
         <Upload className="h-4 w-4" />
         {uploading ? 'Uploading...' : 'Upload PDF'}

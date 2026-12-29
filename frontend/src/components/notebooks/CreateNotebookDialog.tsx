@@ -1,15 +1,19 @@
 import { useState } from 'react';
-import { Plus } from 'lucide-react';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { useNavigate } from 'react-router-dom';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useNotebookStore } from '@/stores/notebookStore';
+import { useUIStore } from '@/stores/uiStore';
 import { toast } from '@/components/ui/toaster';
 
+/** Mounted once in AppShell. Open it from anywhere with setCreateNotebookOpen(true). */
 export function CreateNotebookDialog() {
+  const navigate = useNavigate();
   const [title, setTitle] = useState('');
   const [error, setError] = useState<string | undefined>(undefined);
-  const [open, setOpen] = useState(false);
+  const open = useUIStore((state) => state.createNotebookOpen);
+  const setOpen = useUIStore((state) => state.setCreateNotebookOpen);
   const { addNotebook } = useNotebookStore();
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -19,8 +23,9 @@ export function CreateNotebookDialog() {
       return;
     }
     const notebookTitle = title.trim();
+    const id = `nb-${Date.now()}`;
     addNotebook({
-      id: `nb-${Date.now()}`,
+      id,
       title: notebookTitle,
       sourceCount: 0,
       noteCount: 0,
@@ -30,17 +35,12 @@ export function CreateNotebookDialog() {
     setTitle('');
     setError(undefined);
     setOpen(false);
-    toast({ title: 'Notebook created', description: `${notebookTitle} has been added to your library.` });
+    toast({ title: 'Notebook created', description: 'Add a PDF to start studying.' });
+    navigate(`/notebooks/${id}`);
   };
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <Button variant="outline" size="sm">
-          <Plus className="h-4 w-4" />
-          New Notebook
-        </Button>
-      </DialogTrigger>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Create Notebook</DialogTitle>

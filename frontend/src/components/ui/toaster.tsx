@@ -1,4 +1,7 @@
 import * as React from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { X } from 'lucide-react';
+import { spring } from '@/lib/motion';
 
 export interface ToastProps {
   title?: string;
@@ -122,6 +125,7 @@ export function toast({ ...props }: ToastProps) {
       type: 'ADD_TOAST',
       toast: { ...props, id, open: true },
     });
+    addToRemoveQueue(id);
   }
 
   return { id, dismiss, update };
@@ -152,34 +156,37 @@ export function ToastProviderComponent({
     <ToastProvider.Provider value={{ state, dispatch }}>
       {children}
       <div
-        className="fixed top-0 right-0 z-50 p-4 flex flex-col gap-2 pointer-events-none"
+        role="status"
+        aria-live="polite"
+        className="pointer-events-none fixed inset-x-4 bottom-4 z-[60] flex flex-col items-center gap-2 sm:bottom-6"
       >
-        {state.toasts.map((toast) => {
-          const key = `toast-${toast.id}`;
-          return (
-            <div
-              key={key}
-              className="pointer-events-auto flex w-full max-w-xs flex-col gap-1 p-4 rounded-lg border bg-paper shadow-lg"
+        <AnimatePresence initial={false}>
+          {state.toasts.map((toast) => (
+            <motion.div
+              key={toast.id}
+              layout
+              initial={{ opacity: 0, y: 24, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.96 }}
+              transition={spring}
+              className="pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-xl bg-ink py-3 pl-4 pr-2 text-paper shadow-panel"
             >
-              <div className="flex gap-3">
-                {toast.title && (
-                  <h3 className="text-sm font-semibold text-ink">{toast.title}</h3>
-                )}
-                {toast.description && (
-                  <p className="text-sm text-ink-soft">{toast.description}</p>
-                )}
+              <div className="min-w-0 flex-1 text-sm">
+                {toast.title && <p className="font-semibold">{toast.title}</p>}
+                {toast.description && <p className="text-paper/75 break-words">{toast.description}</p>}
+                {toast.action && <div className="mt-2">{toast.action}</div>}
               </div>
-              {toast.action && (
-                <button
-                  onClick={() => toast.dismiss}
-                  className="text-sm text-cobalt hover:underline"
-                >
-                  {toast.action}
-                </button>
-              )}
-            </div>
-          );
-        })}
+              <button
+                type="button"
+                aria-label="Dismiss message"
+                onClick={() => dispatch({ type: 'REMOVE_TOAST', toastId: toast.id })}
+                className="rounded-md p-1.5 text-paper/60 transition hover:bg-white/10 hover:text-paper"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </motion.div>
+          ))}
+        </AnimatePresence>
       </div>
     </ToastProvider.Provider>
   );

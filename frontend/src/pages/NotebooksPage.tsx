@@ -1,140 +1,96 @@
-import React from 'react';
-import { useNotebookStore, useNoteStore, useSourceStore } from '@/stores/notebookStore';
+import { useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { Archive, Plus } from 'lucide-react';
+import { EditNotebookDialog } from '@/components/notebooks/EditNotebookDialog';
 import { NotebookCard } from '@/components/notebooks/NotebookCard';
-import { CreateNotebookDialog } from '@/components/notebooks/CreateNotebookDialog';
-import { UploadZone } from '@/components/notebooks/UploadZone';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { Button } from '@/components/ui/button';
-import { toast } from '@/components/ui/toaster';
+import { Segmented } from '@/components/ui/segmented';
+import { deleteNotebook } from '@/lib/library';
+import { spring } from '@/lib/motion';
+import { useNoteStore, useNotebookStore, useSourceStore } from '@/stores/notebookStore';
+import { useUIStore } from '@/stores/uiStore';
 import type { Notebook } from '@/types';
 
+type Sort = 'recent' | 'name' | 'fullest';
+const SORTS: { value: Sort; label: string }[] = [
+  { value: 'recent', label: 'Recent' },
+  { value: 'name', label: 'A to Z' },
+  { value: 'fullest', label: 'Fullest' },
+];
+
+const countFor = (items: { notebookId: string }[], id: string) => items.filter((item) => item.notebookId === id).length;
+
 export function NotebooksPage() {
-  const { notebooks, deleteNotebook, updateNotebook, loading, error } = useNotebookStore();
+  const notebooks = useNotebookStore((state) => state.notebooks);
   const sources = useSourceStore((state) => state.sources);
-  const deleteSource = useSourceStore((state) => state.deleteSource);
   const notes = useNoteStore((state) => state.notes);
-  const deleteNote = useNoteStore((state) => state.deleteNote);
-  const [uploadNotebookId, setUploadNotebookId] = React.useState('');
-  const [renameTarget, setRenameTarget] = React.useState<Notebook | null>(null);
-  const [renameTitle, setRenameTitle] = React.useState('');
+  const setCreateNotebookOpen = useUIStore((state) => state.setCreateNotebookOpen);
+  const confirm = useUIStore((state) => state.confirm);
+  const [query, setQuery] = useState('');
+  const [sort, setSort] = useState<Sort>('recent');
+  const [archive, setArchive] = useState(false);
+  const [editing, setEditing] = useState<string | null>(null);
 
-  const handleDelete = (id: string) => {
-    const notebook = notebooks.find((item) => item.id === id);
-    if (!notebook || !window.confirm(`Delete "${notebook.title}" and its sources and notes?`)) return;
-    sources.filter((source) => source.notebookId === id).forEach((source) => {
-      if (source.fileUrl) URL.revokeObjectURL(source.fileUrl);
-      deleteSource(source.id);
+  const fullness = (id: string) => countFor(sources, id) + countFor(notes, id);
+  const shown = notebooks
+    .filter((item) => Boolean(item.archived) === archive)
+    .filter((item) => `${item.title} ${item.subject ?? ''} ${item.description ?? ''}`.toLowerCase().includes(query.trim().toLowerCase()))
+    .sort((a, b) => {
+      if (Boolean(a.pinned) !== Boolean(b.pinned)) return a.pinned ? -1 : 1;
+      if (sort === 'name') return a.title.localeCompare(b.title);
+      if (sort === 'fullest') return fullness(b.id) - fullness(a.id);
+      return b.updatedAt.localeCompare(a.updatedAt);
     });
-    notes.filter((note) => note.notebookId === id).forEach((note) => deleteNote(note.id));
-    deleteNotebook(id);
-    toast({ title: 'Notebook deleted', description: `${notebook.title} was removed from your library.` });
-  };
+  const archivedCount = notebooks.filter((item) => item.archived).length;
+  const editingNotebook = notebooks.find((item) => item.id === editing);
 
-  const openRename = (notebook: Notebook) => {
-    setRenameTarget(notebook);
-    setRenameTitle(notebook.title);
-  };
-
-  const handleRename = (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const title = renameTitle.trim();
-    if (!renameTarget || !title) return;
-    updateNotebook(renameTarget.id, { title, updatedAt: new Date().toISOString() });
-    setRenameTarget(null);
-    toast({ title: 'Notebook renamed', description: `Notebook is now called ${title}.` });
-  };
+  const askDelete = (notebook: Notebook) =>
+    confirm({
+      title: `Delete “${notebook.title}”?`,
+      description: 'Its sources, notes, flashcards, quizzes and diagrams will be removed too. This cannot be undone.',
+      action: 'Delete notebook',
+      onConfirm: () => deleteNotebook(notebook.id),
+    });
 
   return (
-    <div className="p-8 space-y-8">
-      <div className="flex items-start justify-between gap-4">
+    <div className="mx-auto max-w-[1360px] space-y-10 px-5 py-10 sm:px-10">
+      <div className="flex flex-wrap items-end justify-between gap-6">
         <div>
-          <h1 className="text-3xl font-serif text-ink">My Notebooks</h1>
-          <p className="text-ink-soft">Organise your study materials into notebooks.</p>
+          <h1 className="text-[clamp(40px,5vw,64px)] leading-none tracking-[-0.02em]">{archive ? 'Archive' : 'My Notebooks'}</h1>
+          <p className="mt-3 text-ink-soft">{archive ? 'Out of the way, but nothing is lost.' : 'Drop a PDF on any cover to add it.'}</p>
         </div>
-        <CreateNotebookDialog />
+        <div className="flex flex-wrap items-center gap-3">
+          <Input aria-label="Filter notebooks" placeholder="Filter by name or subject" value={query} onChange={(event) => setQuery(event.target.value)} className="h-11 w-56 bg-white" />
+          <Segmented label="Sort notebooks" value={sort} options={SORTS} onChange={setSort} />
+          {(archivedCount > 0 || archive) && (
+            <button type="button" aria-pressed={archive} onClick={() => setArchive(!archive)} className="flex h-11 items-center gap-2 rounded-xl px-3 text-sm font-semibold text-slate-500 transition hover:bg-paper-soft hover:text-ink">
+              <Archive className="h-4 w-4" /> {archive ? 'Back to notebooks' : `Archive (${archivedCount})`}
+            </button>
+          )}
+        </div>
       </div>
 
-      <Dialog
-        open={Boolean(renameTarget)}
-        onOpenChange={(open) => {
-          if (!open) setRenameTarget(null);
-        }}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Rename notebook</DialogTitle>
-            <DialogDescription>Choose a clear name for this collection of study materials.</DialogDescription>
-          </DialogHeader>
-          <form onSubmit={handleRename} className="space-y-4 pt-2">
-            <Input
-              label="Notebook title"
-              value={renameTitle}
-              onChange={(event) => setRenameTitle(event.target.value)}
-              autoFocus
-            />
-            <div className="flex justify-end">
-              <Button type="submit" disabled={!renameTitle.trim()}>Save name</Button>
-            </div>
-          </form>
-        </DialogContent>
-      </Dialog>
-
-      {error && (
-        <div className="rounded-md border border-red-600/30 bg-red-600/10 p-3 text-sm text-red-600">{error}</div>
-      )}
-
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-        {loading ? (
-          <div className="col-span-3 animate-pulse rounded-xl border border-border bg-paper p-8">
-            <div className="h-8 w-32 rounded-md bg-border animate-pulse mb-2" />
-            <div className="h-4 w-24 rounded-md bg-border animate-pulse" />
-          </div>
-        ) : notebooks.length === 0 ? (
-          <div className="col-span-3 flex flex-col items-center justify-center py-16 text-center">
-            <p className="text-ink-soft">No notebooks yet. Create your first one above.</p>
-          </div>
-        ) : (
-          notebooks.map((nb) => (
-            <NotebookCard
-              key={nb.id}
-              notebook={{
-                ...nb,
-                sourceCount: sources.filter((source) => source.notebookId === nb.id).length,
-                noteCount: notes.filter((note) => note.notebookId === nb.id).length,
-              }}
-              onDelete={handleDelete}
-              onRename={openRename}
-            />
-          ))
+      <motion.div layout className="grid grid-cols-[repeat(auto-fill,minmax(230px,1fr))] gap-x-7 gap-y-9">
+        <AnimatePresence mode="popLayout">
+          {shown.map((notebook, index) => (
+            <motion.div key={notebook.id} layout initial={{ opacity: 0, y: 40, rotate: -2 }} animate={{ opacity: 1, y: 0, rotate: 0 }} exit={{ opacity: 0, scale: 0.85 }} transition={{ ...spring, delay: Math.min(index * 0.05, 0.3) }}>
+              <NotebookCard
+                notebook={{ ...notebook, sourceCount: countFor(sources, notebook.id), noteCount: countFor(notes, notebook.id) }}
+                onDelete={() => askDelete(notebook)}
+                onEdit={() => setEditing(notebook.id)}
+              />
+            </motion.div>
+          ))}
+        </AnimatePresence>
+        {!archive && (
+          <motion.button layout type="button" onClick={() => setCreateNotebookOpen(true)} whileHover={{ y: -6 }} whileTap={{ scale: 0.98 }} className="group flex h-[300px] flex-col items-center justify-center gap-4 rounded-2xl border-2 border-dashed border-slate-300 font-semibold text-slate-500 transition-colors hover:border-cobalt hover:bg-cobalt-soft hover:text-cobalt">
+            <span className="flex h-14 w-14 items-center justify-center rounded-full bg-white transition-transform duration-300 group-hover:rotate-90"><Plus className="h-6 w-6" /></span>
+            {notebooks.length ? 'New notebook' : 'Start your first notebook'}
+          </motion.button>
         )}
-      </div>
-
-      <div className="mt-8 rounded-xl border border-border bg-paper p-6">
-        <h3 className="font-serif font-semibold text-ink mb-4">Upload Study Materials</h3>
-        {notebooks.length > 0 ? (
-          <>
-            <label htmlFor="upload-notebook" className="mb-2 block text-sm font-medium text-ink-soft">
-              Add this PDF to
-            </label>
-            <select
-              id="upload-notebook"
-              value={notebooks.some((notebook) => notebook.id === uploadNotebookId) ? uploadNotebookId : notebooks[0].id}
-              onChange={(event) => setUploadNotebookId(event.target.value)}
-              className="mb-4 h-10 w-full max-w-sm rounded-md border border-border bg-paper px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cobalt"
-            >
-              {notebooks.map((notebook) => (
-                <option key={notebook.id} value={notebook.id}>{notebook.title}</option>
-              ))}
-            </select>
-            <UploadZone
-              notebookId={notebooks.some((notebook) => notebook.id === uploadNotebookId) ? uploadNotebookId : notebooks[0].id}
-            />
-          </>
-        ) : (
-          <p className="text-sm text-ink-soft">Create a notebook before adding study materials.</p>
-        )}
-      </div>
+      </motion.div>
+      {shown.length === 0 && (query || archive) && <p className="text-slate-500">{query ? `No notebook matches “${query}”.` : 'Nothing is archived.'}</p>}
+      {editingNotebook && <EditNotebookDialog notebook={editingNotebook} onClose={() => setEditing(null)} />}
     </div>
   );
 }
