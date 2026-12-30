@@ -1,0 +1,47 @@
+# Node / Frontend
+node_modules/
+dist/
+build/
+.vite/
+
+# Python / Backend
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+
+# Databases & local data
+*.db
+*.sqlite
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+data/uploads/
+data/audio/
+**/data/uploads/
+**/data/audio/
+
+# Env & secrets
+.env
+.env.*
+!.env.example
+
+# OS & editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Logs
+*.log
+
+# Python test / tooling artifacts
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Internal working reports (not part of the public documentation set)
+FINAL_*.md
+backend/API_CONTRACT.md
